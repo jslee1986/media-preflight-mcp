@@ -10,6 +10,20 @@ Use a remote Streamable HTTP MCP client. No API key required. The first two admi
 
 [Apply for free extended beta access](https://docs.google.com/forms/d/e/1FAIpQLSeXjIO2c8Da6andZg1PdJQCWTm6FqUxAdOO7GUU3ynOjZRofQ/viewform) — 50 full-feature calls per day per approved key. Applications ask for an email address and use case; access is not automatic.
 
+## Plans and early access
+
+| Plan | Access |
+| --- | --- |
+| Public trial | Free; up to 10 admitted calls per IP per UTC day, first two with full features; shared capacity limits apply. |
+| Extended beta | Free by approval; 50 full-feature tool invocations per key per UTC day. |
+| Proposed Pro | $9.99/month under evaluation. Not available for purchase yet; paid quotas and subscription access management are not implemented. |
+
+[Apply for extended beta access](https://docs.google.com/forms/d/e/1FAIpQLSeXjIO2c8Da6andZg1PdJQCWTm6FqUxAdOO7GUU3ynOjZRofQ/viewform) or [join the beta feedback thread](https://github.com/jslee1986/media-preflight-mcp/issues/1). Would full-feature access at $9.99/month be useful in your workflow? No payment is requested.
+
+[Importable n8n render guardrail example](examples/n8n-preflight.json): a four-node, credential-free public trial workflow with a conditional rendering gate. The workflow JSON has been reviewed, but execution in n8n Cloud has not been independently verified. Connect a renderer only to the TRUE output, and revalidate actual output before delivery.
+
+[Official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.jslee1986%2Fmedia-preflight-mcp/versions/latest).
+
 ## Tools
 
 - `plan_production`: filters destinations with known commercial eligibility failures, checks up to 20 caller-supplied output candidates, and finds a minimum-cost set covering all destinations with PASS results. If requirements remain unknown, returns a conditional candidate rather than promising delivery. Costs are integer USD cents. The example candidate is illustrative, not a verified generator capability.
@@ -89,7 +103,7 @@ Use the same metadata for `tools/list` and `tools/call`. For calls, also set `Mc
 
 ## Release status and launch gates
 
-The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for all three tools, and the D1 daily quota were verified on December 8, 2026. Modern protocol support is a required launch gate; do not claim full protocol conformance until independent client interoperability tests pass. Public trial access is active for smoke testing. Directory listing, payment integration, automated source refresh and validated commercial demand are not yet available.
+The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for all three tools, and the D1 daily quota were verified on December 8, 2026. Modern protocol support is a required launch gate; do not claim full protocol conformance until independent client interoperability tests pass. Public trial access is active. The official MCP Registry entry is published; payment integration, automated source refresh and validated commercial demand are not yet available.
 
 - [x] Live `/health` advertises 2026-07-28 and all three legacy revisions (verified December 8, 2026).
 - [x] Modern 2026-07-28 discovery, tool listing and all three tool calls verified on the live endpoint (December 8, 2026).
@@ -97,13 +111,14 @@ The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for
 - [x] Public trial first two full-feature calls, basic-tier transition, edge throttle and 11th-call IP daily rejection verified on the live endpoint (December 8, 2026).
 - [x] Aggregate 1,000-call cap verified in isolated SQLite tests; no production quota exhaustion test.
 - [x] Operator reported rotating the shared-computer trial secret on a trusted device; old test key confirmed disabled in D1.
-- [ ] Issue a replacement private test key on a trusted device.
-- [x] Verified public beta application form URL connected in deployment configuration; live response verification pending.
-- [ ] Registry submission and beta feedback collection.
+- [x] Operator generated a replacement private test key on a trusted device, registered its hash and verified authenticated MCP tool discovery (December 8, 2026).
+- [x] Public beta application form URL verified in deployment configuration and live MCP tool response.
+- [x] Official MCP Registry publication and public lookup verified (December 8, 2026; Actions run 48025542504).
+- [ ] Collect external beta feedback and validate paid demand.
 
 All public project materials are in English.
 
-## Public trial launch requirements (active for smoke testing; directory launch pending)
+## Public trial safeguards (active)
 
 - Keep the authenticated beta path and its existing D1 quota of 50 tool invocations per key per UTC day. Never use D1 or a shared beta key for anonymous trial traffic.
 - Apply the Cloudflare Workers Rate Limiting binding first, using the trusted Cloudflare client IP, with a limit of 3 requests per 60 seconds per IP for the public invocation path. The edge counter is approximate and location-local, not a strict global quota. Reject missing trusted IP information or unavailable limiters rather than bypassing protection. Bound discovery traffic separately without charging tool invocations.
@@ -127,4 +142,4 @@ After deployment and D1 initialization, set `BASE_URL` and `BETA_KEY` in your lo
 
 ## Registry release
 
-The core engine and transport are frozen after successful Inspector validation. The remote-only Registry manifest is in `server.json`. The manual `Publish official MCP Registry` workflow uses GitHub OIDC and a pinned, signature-verified publisher. Do not dispatch it until shared-computer secrets and the test key have been replaced on a trusted device and a verified beta application URL has been connected. The registry listing has not yet been published.
+The core engine and transport are frozen after successful Inspector validation. The remote-only Registry manifest is in `server.json`. The manual `Publish official MCP Registry` workflow uses GitHub OIDC and a pinned, signature-verified publisher. Do not dispatch it until shared-computer secrets and the test key have been replaced on a trusted device and a verified beta application URL has been connected. Version 0.3.0 was published on December 8, 2026; [official registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.jslee1986%2Fmedia-preflight-mcp/versions/latest).
