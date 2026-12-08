@@ -1,0 +1,80 @@
+{
+  "name": "Media Preflight - AI Video Planning (Free Trial)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "9e3d1190-0860-44ad-aa81-39a2550546fa",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"targets\": [\n    \"youtube_shorts\",\n    \"tiktok\"\n  ],\n  \"candidates\": [\n    {\n      \"id\": \"vertical_master\",\n      \"media\": {\n        \"width\": 1080,\n        \"height\": 1920,\n        \"duration_seconds\": 8,\n        \"fps\": 30,\n        \"container\": \"mp4\",\n        \"video_codec\": \"h264\",\n        \"audio_codec\": \"aac\",\n        \"size_bytes\": 10000000\n      },\n      \"cost_cents\": 320\n    }\n  ],\n  \"baseline_cost_cents\": 960\n}",
+        "options": {}
+      },
+      "id": "9e3d1190-0860-44ad-aa81-39a2550546fb",
+      "name": "Set Candidate Metadata",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://media-preflight-beta.dlwnstkd11.workers.dev/trial/v1/tools/plan_production",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "9e3d1190-0860-44ad-aa81-39a2550546fc",
+      "name": "Plan Before Rendering",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Candidate Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Candidate Metadata": {
+      "main": [
+        [
+          {
+            "node": "Plan Before Rendering",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
