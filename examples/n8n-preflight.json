@@ -15,7 +15,7 @@
     {
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"targets\": [\n    \"youtube_shorts\",\n    \"tiktok\"\n  ],\n  \"candidates\": [\n    {\n      \"id\": \"vertical_master\",\n      \"media\": {\n        \"width\": 1080,\n        \"height\": 1920,\n        \"duration_seconds\": 8,\n        \"fps\": 30,\n        \"container\": \"mp4\",\n        \"video_codec\": \"h264\",\n        \"audio_codec\": \"aac\",\n        \"size_bytes\": 10000000\n      },\n      \"cost_cents\": 320\n    }\n  ],\n  \"baseline_cost_cents\": 960\n}",
+        "jsonOutput": "{\n  \"targets\": [\n    \"youtube_shorts\",\n    \"tiktok\",\n    \"shutterstock\"\n  ],\n  \"candidates\": [\n    {\n      \"id\": \"vertical_master\",\n      \"media\": {\n        \"width\": 1080,\n        \"height\": 1920,\n        \"duration_seconds\": 8,\n        \"fps\": 30,\n        \"container\": \"mp4\",\n        \"video_codec\": \"h264\",\n        \"audio_codec\": \"aac\",\n        \"size_bytes\": 10000000\n      },\n      \"cost_cents\": 320\n    }\n  ],\n  \"baseline_cost_cents\": 960,\n  \"provenance\": {\n    \"ai_generated\": true,\n    \"commercial_rights_confirmed\": true\n  }\n}",
         "options": {}
       },
       "id": "9e3d1190-0860-44ad-aa81-39a2550546fb",
@@ -25,7 +25,9 @@
       "position": [
         260,
         0
-      ]
+      ],
+      "notes": "Illustrative candidate metadata and hypothetical costs, not provider pricing. Replace with your own values. Shutterstock exclusion is an eligibility check; other destinations remain subject to platform review.",
+      "notesInFlow": true
     },
     {
       "parameters": {
@@ -45,7 +47,9 @@
       "position": [
         520,
         0
-      ]
+      ],
+      "notes": "No API key needed. Multi-target planning is available on the first two admitted public trial calls per IP per UTC day. Shared cloud egress IPs may share quotas. Review UNKNOWN checks before rendering; do not treat this workflow as upload approval.",
+      "notesInFlow": true
     }
   ],
   "connections": {
