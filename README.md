@@ -1,6 +1,14 @@
 # Media Preflight Beta — v0.3.0
 
-An invitation-only, metadata-only production planning and delivery preflight prototype. Plan before spending, validate before delivering, and recover without blindly regenerating. This working name is not a cleared trademark.
+A metadata-only production planning and delivery preflight prototype with a free public trial and invitation-only extended beta. Plan before spending, validate before delivering, and recover without blindly regenerating. This working name is not a cleared trademark.
+
+## Try it
+
+Public MCP URL: `https://media-preflight-beta.dlwnstkd11.workers.dev/trial/mcp`
+
+Use a remote Streamable HTTP MCP client. No API key required. The first two admitted calls per IP per UTC day unlock all existing features; the remaining eight use the basic feature scope. Approximate edge throttling and a shared daily trial cap also apply.
+
+[Apply for free extended beta access](https://docs.google.com/forms/d/e/1FAIpQLSeXjIO2c8Da6andZg1PdJQCWTm6FqUxAdOO7GUU3ynOjZRofQ/viewform) — 50 full-feature calls per day per approved key. Applications ask for an email address and use case; access is not automatic.
 
 ## Tools
 
@@ -88,8 +96,9 @@ The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for
 - [x] Independent official MCP Inspector v2.17.0 tool discovery in modern and legacy modes and modern tool invocation verified (December 8, 2026; Actions run 48019411623).
 - [x] Public trial first two full-feature calls, basic-tier transition, edge throttle and 11th-call IP daily rejection verified on the live endpoint (December 8, 2026).
 - [x] Aggregate 1,000-call cap verified in isolated SQLite tests; no production quota exhaustion test.
-- [ ] Rotate shared-computer test credentials on a trusted device before directory launch.
-- [ ] Connect a real beta application form URL.
+- [x] Operator reported rotating the shared-computer trial secret on a trusted device; old test key confirmed disabled in D1.
+- [ ] Issue a replacement private test key on a trusted device.
+- [x] Verified public beta application form URL connected in deployment configuration; live response verification pending.
 - [ ] Registry submission and beta feedback collection.
 
 All public project materials are in English.
@@ -108,7 +117,7 @@ All public project materials are in English.
 
 The trial uses separate `/trial/mcp` and `/trial/v1/tools/{name}` routes. The authenticated routes remain unchanged. No shared bearer key is used. Trial activation requires an operator-generated, random `TRIAL_IP_SECRET` of at least 32 characters stored as a Cloudflare secret, and `PUBLIC_TRIAL_ENABLED = "true"` in Wrangler configuration. The repository flag is synchronized to true for the active trial; set it to false and deploy to disable the trial. Generate and store the secret on a trusted device, not in source control or on a shared computer. Never rotate it during a quota test; rotating it changes per-IP identifiers.
 
-Optional `BETA_APPLICATION_URL` must point to a verified application destination. Until one is configured, responses include the beta-access message and a null application URL. The full-feature allowance refers to existing engine functionality, not arbitrary FFmpeg repair. A valid but feature-restricted invocation consumes one of the ten admitted daily slots and returns a scoped access error rather than running the advanced engine. Discovery has its own approximate 20 requests/minute/IP limiter and no daily tool charge. Both limiters precede the quota object; malformed or invalid requests do not reserve tool quota. Daily pseudonymous records are removed when the next UTC day receives its first admitted request.
+`BETA_APPLICATION_URL` is configured to the verified public application form linked above. The full-feature allowance refers to existing engine functionality, not arbitrary FFmpeg repair. A valid but feature-restricted invocation consumes one of the ten admitted daily slots and returns a scoped access error rather than running the advanced engine. Discovery has its own approximate 20 requests/minute/IP limiter and no daily tool charge. Both limiters precede the quota object; malformed or invalid requests do not reserve tool quota. Daily pseudonymous records are removed when the next UTC day receives its first admitted request.
 
 Cloudflare binding namespaces in Wrangler must be unique within the account; verify no collision before enabling. Use Wrangler 4.36.0 or later. Do not enable the trial until migration and binding deployment succeed. Independent client interoperability, live minute/day/feature checks and a real beta application path are launch gates. The SQLite tests use an isolated local database; they are not evidence of Cloudflare runtime behavior.
 
