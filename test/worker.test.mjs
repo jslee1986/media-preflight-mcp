@@ -62,3 +62,13 @@ test('modern quota exhaustion produces a complete tool error',async()=>{
  const env=await fixture();for(let i=0;i<50;i++)assert.equal((await call(env,'validate_and_fix',args)).status,200);
  const r=await worker.fetch(modernRequest('tools/call',{name:'validate_and_fix',arguments:args}),env);assert.equal(r.status,200);const j=await r.json();assert.equal(j.result.resultType,'complete');assert.equal(j.result.isError,true);assert.equal(j.result.structuredContent.beta.remaining_requests,0);
 });
+
+test('modern discovery and tool list include mandatory private cache hints',async()=>{
+ const env=await fixture();
+ for(const method of ['server/discover','tools/list']){
+  const r=await worker.fetch(modernRequest(method),env);assert.equal(r.status,200);const j=await r.json();
+  assert.equal(j.result.ttlMs,0);assert.equal(j.result.cacheScope,'private');
+ }
+ const legacy=await (await worker.fetch(request('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'}),env)).json();
+ assert.equal(legacy.result.ttlMs,undefined);assert.equal(legacy.result.cacheScope,undefined);
+});
