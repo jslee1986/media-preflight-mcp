@@ -1,0 +1,29 @@
+name: Live MCP Inspector check
+on:
+  push:
+    branches: [inspector-release-check]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned official Inspector
+        run: npm install --no-save --ignore-scripts @modelcontextprotocol/inspector@2.17.0
+      - name: Discover tools in modern and legacy clients
+        run: |
+          for era in modern legacy; do
+            npx --no-install @modelcontextprotocol/inspector --cli --server-url https://media-preflight-beta.dlwnstkd11.workers.dev/trial/mcp --transport http --protocol-era "$era" --method tools/list --format json > "$era.json"
+            cat "$era.json"
+            node -e 'const j=require("./"+process.argv[1]+".json");const t=(j.result??j).tools;if(!Array.isArray(t)||t.map(x=>x.name).sort().join(",")!=="explain_error,plan_production,validate_and_fix")process.exit(1)' "$era"
+          done
+      - name: Invoke tool using modern client
+        run: |
+          npx --no-install @modelcontextprotocol/inspector --cli --server-url https://media-preflight-beta.dlwnstkd11.workers.dev/trial/mcp --transport http --protocol-era modern --method tools/call --tool-name validate_and_fix --tool-args-json '{"targets":["youtube_shorts"],"media":{"width":1080,"height":1920,"duration_seconds":8}}' --format json > call.json
+          cat call.json
+          node -e 'const j=require("./call.json");const r=j.result??j;if(r.isError||r.structuredContent?.status!=="PASS")process.exit(1)'
