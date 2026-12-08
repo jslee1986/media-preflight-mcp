@@ -83,12 +83,23 @@ Use the same metadata for `tools/list` and `tools/call`. For calls, also set `Mc
 
 The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for all three tools, and the D1 daily quota were verified on December 8, 2026. Modern protocol support is a required launch gate; do not claim full protocol conformance until independent client interoperability tests pass. Public trial access, directory listing, payment integration, automated source refresh and validated commercial demand are not yet available.
 
+- [x] Live `/health` advertises 2026-07-28 and all three legacy revisions (verified December 8, 2026).
 - [ ] Modern 2026-07-28 discovery and tool calls verified on the live endpoint.
 - [ ] Independent modern and legacy MCP client interoperability verified.
 - [ ] Public trial access with bounded per-client and aggregate quotas verified.
 - [ ] Registry submission and beta feedback collection.
 
 All public project materials are in English.
+
+## Public trial launch requirements (planned, not yet enabled)
+
+- Keep the authenticated beta path and its existing D1 quota of 50 tool invocations per key per UTC day. Never use D1 or a shared beta key for anonymous trial traffic.
+- Apply the Cloudflare Workers Rate Limiting binding first, using the trusted Cloudflare client IP, with a limit of 3 requests per 60 seconds per IP for the public invocation path. The edge counter is approximate and location-local, not a strict global quota. Reject missing trusted IP information or unavailable limiters rather than bypassing protection. Bound discovery traffic separately without charging tool invocations.
+- Only requests admitted by the edge limiter may reach a SQLite-backed Durable Object. Atomically reserve the per-IP and aggregate UTC-day quotas together: 10 accepted tool invocations per IP and 1,000 across all public trial clients. Avoid raw IP storage; use a keyed pseudonymous identifier with bounded retention. Reject excess requests without calling the engine or D1. Include a public trial disable switch and fail closed if quota storage is unavailable.
+- The first two accepted tool invocations per IP per UTC day may use the full existing engine, including multi-platform optimization and supported FFmpeg argument suggestions. Invocations 3–10 permit single-platform basic checks and scoped error explanation without full fix arguments or multi-platform cost optimization. Restricted requests must receive a clear beta-access message and a verified application URL once one exists; never invent a signup URL.
+- Deploy the Durable Object class, binding, edge limiter binding, and SQLite migration together in Wrangler configuration (`new_sqlite_classes` for the migration-based configuration). Keep billing disabled and do not enable paid infrastructure automatically.
+- Before directory submission, verify two full-feature calls, the reduced feature scope on call 3, the edge throttle, the day cap (call 11, paced so the minute limiter does not mask it), the aggregate cap, concurrent quota enforcement, and continued authenticated beta operation. For MCP tool errors, verify the correct structured error and `isError` as applicable; for REST quota failures, verify HTTP 429. Test on an independent client and another network. Do not exhaust the production aggregate quota for testing; use isolated test state.
+- Shared IPs can share allowances; changing IPs can evade an IP-only cap. Edge rate limiting and Durable Objects do not guarantee availability under distributed abuse or eliminate account-wide Workers free-tier request exhaustion. Keep the public trial disabled until live checks pass.
 
 ## Live quota smoke test
 
