@@ -84,14 +84,14 @@ Use the same metadata for `tools/list` and `tools/call`. For calls, also set `Mc
 The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for all three tools, and the D1 daily quota were verified on December 8, 2026. Modern protocol support is a required launch gate; do not claim full protocol conformance until independent client interoperability tests pass. Public trial access, directory listing, payment integration, automated source refresh and validated commercial demand are not yet available.
 
 - [x] Live `/health` advertises 2026-07-28 and all three legacy revisions (verified December 8, 2026).
-- [ ] Modern 2026-07-28 discovery and tool calls verified on the live endpoint.
+- [x] Modern 2026-07-28 discovery, tool listing and all three tool calls verified on the live endpoint (December 8, 2026).
 - [ ] Independent modern and legacy MCP client interoperability verified.
 - [ ] Public trial access with bounded per-client and aggregate quotas verified.
 - [ ] Registry submission and beta feedback collection.
 
 All public project materials are in English.
 
-## Public trial launch requirements (planned, not yet enabled)
+## Public trial launch requirements (implemented, activation pending)
 
 - Keep the authenticated beta path and its existing D1 quota of 50 tool invocations per key per UTC day. Never use D1 or a shared beta key for anonymous trial traffic.
 - Apply the Cloudflare Workers Rate Limiting binding first, using the trusted Cloudflare client IP, with a limit of 3 requests per 60 seconds per IP for the public invocation path. The edge counter is approximate and location-local, not a strict global quota. Reject missing trusted IP information or unavailable limiters rather than bypassing protection. Bound discovery traffic separately without charging tool invocations.
@@ -100,6 +100,14 @@ All public project materials are in English.
 - Deploy the Durable Object class, binding, edge limiter binding, and SQLite migration together in Wrangler configuration (`new_sqlite_classes` for the migration-based configuration). Keep billing disabled and do not enable paid infrastructure automatically.
 - Before directory submission, verify two full-feature calls, the reduced feature scope on call 3, the edge throttle, the day cap (call 11, paced so the minute limiter does not mask it), the aggregate cap, concurrent quota enforcement, and continued authenticated beta operation. For MCP tool errors, verify the correct structured error and `isError` as applicable; for REST quota failures, verify HTTP 429. Test on an independent client and another network. Do not exhaust the production aggregate quota for testing; use isolated test state.
 - Shared IPs can share allowances; changing IPs can evade an IP-only cap. Edge rate limiting and Durable Objects do not guarantee availability under distributed abuse or eliminate account-wide Workers free-tier request exhaustion. Keep the public trial disabled until live checks pass.
+
+## Public trial staging and activation
+
+The trial uses separate `/trial/mcp` and `/trial/v1/tools/{name}` routes. The authenticated routes remain unchanged. No shared bearer key is used. Trial activation requires an operator-generated, random `TRIAL_IP_SECRET` of at least 32 characters stored as a Cloudflare secret, and `PUBLIC_TRIAL_ENABLED = "true"` in Wrangler configuration. The repository defaults to false. Generate and store the secret on a trusted device, not in source control or on a shared computer. Never rotate it during a quota test; rotating it changes per-IP identifiers.
+
+Optional `BETA_APPLICATION_URL` must point to a verified application destination. Until one is configured, responses include the beta-access message and a null application URL. The full-feature allowance refers to existing engine functionality, not arbitrary FFmpeg repair. A valid but feature-restricted invocation consumes one of the ten admitted daily slots and returns a scoped access error rather than running the advanced engine. Discovery has its own approximate 20 requests/minute/IP limiter and no daily tool charge. Both limiters precede the quota object; malformed or invalid requests do not reserve tool quota. Daily pseudonymous records are removed when the next UTC day receives its first admitted request.
+
+Cloudflare binding namespaces in Wrangler must be unique within the account; verify no collision before enabling. Use Wrangler 4.36.0 or later. Do not enable the trial until migration and binding deployment succeed. Independent client interoperability, live minute/day/feature checks and a real beta application path are launch gates. The SQLite tests use an isolated local database; they are not evidence of Cloudflare runtime behavior.
 
 ## Live quota smoke test
 
