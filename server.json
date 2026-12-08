@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jslee1986/media-preflight-mcp",
+  "title": "Media Preflight Beta",
+  "description": "Plan video production, validate delivery metadata, and diagnose upload errors before costly retries.",
+  "version": "0.3.0",
+  "repository": {
+    "url": "https://github.com/jslee1986/media-preflight-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://media-preflight-beta.dlwnstkd11.workers.dev/trial/mcp"
+    }
+  ]
+}
