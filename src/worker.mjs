@@ -12,6 +12,37 @@ export const TOOLS=[
 ];
 const handlers={plan_production:planProduction,validate_and_fix:validateAndFix,explain_error:explainError};
 const LEGACY=['2025-11-25','2025-06-18','2025-03-26'];
+const MODERN='2026-07-28';
+const SUPPORTED=[MODERN,...LEGACY];
+const META_PREFIX='io.modelcontextprotocol/';
+const serverInfo={name:'media-preflight-beta',version:VERSION};
+function modernResult(result){return {resultType:'complete',...result,_meta:{[META_PREFIX+'serverInfo']:serverInfo}};}
+function modernError(id,code,message,data){return json({jsonrpc:'2.0',id,error:{code,message,...(data?{data}:{})}},code===-32601?404:400);}
+function decodeName(value){
+ if(typeof value!=='string')return null;
+ if(!value.startsWith('=?base64?'))return value;
+ if(!value.endsWith('?='))return null;
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(value.slice(9,-2)),c=>c.charCodeAt(0)));}catch{return null;}
+}
+function checkModern(request,body,id){
+ const version=request.headers.get('mcp-protocol-version');
+ const meta=body.params?._meta;
+ const declared=meta?.[META_PREFIX+'protocolVersion'];
+ if(typeof declared!=='string')return modernError(id,-32602,'Missing protocol version metadata.');
+ if(version!==declared||request.headers.get('mcp-method')!==body.method)return modernError(id,-32020,'Missing or mismatched routing headers.');
+ if(!SUPPORTED.includes(declared))return modernError(id,-32022,'Unsupported protocol version',{supported:SUPPORTED,requested:declared});
+ if(declared!==MODERN)return modernError(id,-32602,'Use legacy request semantics for this revision.');
+ if(!object(meta[META_PREFIX+'clientCapabilities']))return modernError(id,-32602,'Missing or invalid client capabilities.');
+ const info=meta[META_PREFIX+'clientInfo'];
+ if(info!==undefined&&(!object(info)||typeof info.name!=='string'||typeof info.version!=='string'))return modernError(id,-32602,'Invalid client identity.');
+ if(['tools/call','resources/read','prompts/get'].includes(body.method)){
+ const name=body.method==='resources/read'?body.params?.uri:body.params?.name;
+ if(typeof name!=='string')return modernError(id,-32602,'Missing method target.');
+ if(decodeName(request.headers.get('mcp-name'))!==name)return modernError(id,-32020,'Missing or mismatched target header.');
+ }
+ if(id===null)return modernError(id,-32600,'A request ID is required.');
+ return null;
+}
 const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
@@ -58,7 +89,7 @@ async function invoke(name,args,env,key){
 }
 export default {async fetch(request,env){
  const path=new URL(request.url).pathname;
- if(request.method==='GET'&&path==='/health')return json({status:'ok',version:VERSION,billing_enabled:false,protocol_versions:LEGACY});
+ if(request.method==='GET'&&path==='/health')return json({status:'ok',version:VERSION,billing_enabled:false,protocol_versions:SUPPORTED});
  if(request.method==='GET'&&path==='/')return json({name:'Media Preflight Beta',version:VERSION,tools:TOOLS.map(t=>t.name),mcp:'/mcp',rest:'/v1/tools/{name}',access:'Invitation-only beta. Bearer key required.'});
  if(path!=='/mcp'&&!path.startsWith('/v1/tools/'))return json({error:'Not found.'},404);
  if(request.headers.has('origin'))return json({error:'Browser-origin requests are not enabled.'},403);
@@ -72,8 +103,20 @@ export default {async fetch(request,env){
  }
  const id=object(body)&&['string','number'].includes(typeof body.id)?body.id:null;
  const version=request.headers.get('mcp-protocol-version');
- if(version&&!LEGACY.includes(version))return json(err(id,-32600,'Unsupported MCP protocol version.'),400);
  if(!object(body)||body.jsonrpc!=='2.0'||typeof body.method!=='string')return json(err(id,-32600,'Invalid JSON-RPC request.'),400);
+ const modern=version===MODERN||body.method==='server/discover'||body.params?._meta?.[META_PREFIX+'protocolVersion']!==undefined||Boolean(version&&!LEGACY.includes(version));
+ if(modern){
+  const failure=checkModern(request,body,id);if(failure)return failure;
+  if(body.method==='server/discover')return json(rpc(id,modernResult({supportedVersions:SUPPORTED,capabilities:{tools:{}},instructions:'Metadata-only production planning, validation and recovery. Review unknown checks before delivery.'})));
+  if(body.method==='tools/list')return json(rpc(id,modernResult({tools:TOOLS})));
+  if(body.method==='tools/call'){
+   if(!Object.hasOwn(handlers,body.params?.name))return modernError(id,-32602,'Unknown tool.');
+   const result=await invoke(body.params.name,body.params.arguments??{},env,key);
+   const data=result.data??{error:result.error,beta:result.quota};
+   return json(rpc(id,modernResult({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data,isError:result.status!==200})));
+  }
+  return modernError(id,-32601,'Method not found.');
+ }
  if(!Object.hasOwn(body,'id'))return new Response(null,{status:202});
  if(id===null)return json(err(null,-32600,'Invalid request ID.'),400);
  if(body.method==='initialize')return json(rpc(id,{protocolVersion:LEGACY.includes(body.params?.protocolVersion)?body.params.protocolVersion:LEGACY[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'media-preflight-beta',version:VERSION}}));
