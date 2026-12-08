@@ -11,6 +11,7 @@ database_id = "b42e9f1b-c324-40c1-b4d0-5571a4cf0470"
 
 [vars]
 PUBLIC_TRIAL_ENABLED = "true"
+BETA_APPLICATION_URL = "https://docs.google.com/forms/d/e/1FAIpQLSeXjIO2c8Da6andZg1PdJQCWTm6FqUxAdOO7GUU3ynOjZRofQ/viewform"
 
 [[durable_objects.bindings]]
 name = "TRIAL_QUOTA"
