@@ -1,4 +1,6 @@
 import { VERSION, TARGETS, planProduction, validateAndFix, explainError } from './engine.mjs';
+import {trialReady,trialIdentity,reserveTrial,TRIAL_DAILY,TRIAL_FULL} from './trial-quota.mjs';
+export {TrialQuota} from './trial-quota.mjs';
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const platform={type:'string',enum:TARGETS};
 const platforms={type:'array',items:platform,minItems:1,maxItems:5,uniqueItems:true};
@@ -81,25 +83,54 @@ function validateSchema(value,schema){
  if(object(value)){if((schema.required??[]).some(k=>!Object.hasOwn(value,k)))return false;for(const k of Object.keys(value)){const child=schema.properties&&Object.hasOwn(schema.properties,k)?schema.properties[k]:undefined;if(child&&!validateSchema(value[k],child))return false;if(!child&&schema.additionalProperties===false)return false;}}
  return true;
 }
-async function invoke(name,args,env,key){
+function trialMeta(count,env){
+ const application=typeof env.BETA_APPLICATION_URL==='string'&&env.BETA_APPLICATION_URL.startsWith('https://')?env.BETA_APPLICATION_URL:null;
+ return {tier:'public_trial',daily_limit:TRIAL_DAILY,remaining_requests:TRIAL_DAILY-count,full_feature_requests_remaining:Math.max(0,TRIAL_FULL-count),feature_scope:count<=TRIAL_FULL?'full':'basic',billing_enabled:false,reset_timezone:'UTC',beta_application_url:application,beta_access:'Invitation-only beta: 50 calls per day with full features.'};
+}
+async function invoke(name,args,env,key,trial=null){
  if(!Object.hasOwn(handlers,name))return {error:'Unknown tool.',status:404};
  const tool=TOOLS.find(t=>t.name===name);if(!validateSchema(args,tool.inputSchema))return {error:'Invalid tool arguments. See the input schema.',status:400};
+ if(trial){
+  const reservation=await reserveTrial(env,trial);
+  if(reservation.denied)return {error:reservation.denied==='ip_daily_limit'?'Daily public trial limit exhausted. Retry after midnight UTC.':'Public trial capacity exhausted. Retry after midnight UTC.',status:429,quota:{...trialMeta(TRIAL_DAILY,env),limit_reason:reservation.denied}};
+  const count=reservation.count,quota=trialMeta(count,env);
+  if(count>TRIAL_FULL&&(args.targets?.length>1||(name==='plan_production'&&(Object.hasOwn(args,'candidates')||Object.hasOwn(args,'baseline_cost_cents')))))return {error:'Basic trial permits single-platform checks only. Request beta access for advanced planning.',status:403,quota};
+  try{
+   let data=handlers[name](args);
+   if(count>TRIAL_FULL&&name==='validate_and_fix')data={...data,results:data.results.map(({fixes,...rest})=>({...rest,fixes:[]})),fix_suggestions_withheld:true};
+   return {data:{...data,beta:quota},status:200};
+  }catch{return {error:'Invalid or unsupported input. See the tool schema and README.',status:400,quota};}
+ }
  const remaining=await consume(env,key);if(remaining===null)return {error:'Daily beta quota exhausted. Retry after midnight UTC.',status:429,quota:quotaMeta(0)};
  try{return {data:{...handlers[name](args),beta:quotaMeta(remaining)},status:200};}catch{return {error:'Invalid or unsupported input. See the tool schema and README.',status:400,quota:quotaMeta(remaining)};}
 }
 export default {async fetch(request,env){
- const path=new URL(request.url).pathname;
- if(request.method==='GET'&&path==='/health')return json({status:'ok',version:VERSION,billing_enabled:false,protocol_versions:SUPPORTED});
- if(request.method==='GET'&&path==='/')return json({name:'Media Preflight Beta',version:VERSION,tools:TOOLS.map(t=>t.name),mcp:'/mcp',rest:'/v1/tools/{name}',access:'Invitation-only beta. Bearer key required.'});
+ const rawPath=new URL(request.url).pathname;
+ const publicTrial=rawPath==='/trial/mcp'||rawPath.startsWith('/trial/v1/tools/');
+ const path=publicTrial?rawPath.slice('/trial'.length):rawPath;
+ if(request.method==='GET'&&path==='/health')return json({status:'ok',version:VERSION,billing_enabled:false,protocol_versions:SUPPORTED,public_trial_enabled:trialReady(env)});
+ if(request.method==='GET'&&path==='/')return json({name:'Media Preflight Beta',version:VERSION,tools:TOOLS.map(t=>t.name),mcp:'/mcp',rest:'/v1/tools/{name}',access:'Invitation-only beta. Bearer key required.',public_trial:{enabled:trialReady(env),mcp:'/trial/mcp',rest:'/trial/v1/tools/{name}'}});
  if(path!=='/mcp'&&!path.startsWith('/v1/tools/'))return json({error:'Not found.'},404);
  if(request.headers.has('origin'))return json({error:'Browser-origin requests are not enabled.'},403);
  if(request.method!=='POST')return json({error:'Only POST is supported.'},405,{'allow':'POST'});
- if(!env.DB)return json({error:'Beta access database is not configured.'},503);
+ if(!publicTrial&&!env.DB)return json({error:'Beta access database is not configured.'},503);
+ if(publicTrial&&!trialReady(env))return json({error:'Public trial is not available.'},503);
  try{
- const key=await authorize(request,env);if(!key)return json({error:'A valid beta bearer key is required.'},401,{'www-authenticate':'Bearer'});
+ let key=null,trial=null;
+ if(publicTrial){
+  trial=await trialIdentity(request,env);
+  if(!trial)return json({error:'Trusted client identity unavailable.'},403);
+ }else{
+  key=await authorize(request,env);if(!key)return json({error:'A valid beta bearer key is required.'},401,{'www-authenticate':'Bearer'});
+ }
  let body;try{body=await readBody(request);}catch{return json({error:'Invalid JSON or request exceeds 32 KiB.'},400);}
+ if(publicTrial){
+  const limiter=path!=='/mcp'||body?.method==='tools/call'?env.TRIAL_EDGE:env.TRIAL_DISCOVERY_EDGE;
+  const edge=await limiter.limit({key:trial.hash});
+  if(edge?.success!==true)return json({error:'Public trial minute limit exceeded. Retry later.',limit_reason:'edge_rate_limit'},429,{'retry-after':'60'});
+ }
  if(path!=='/mcp'){
- const result=await invoke(path.slice('/v1/tools/'.length),body,env,key);return json(result.data??{error:result.error,beta:result.quota},result.status);
+ const result=await invoke(path.slice('/v1/tools/'.length),body,env,key,trial);return json(result.data??{error:result.error,beta:result.quota},result.status);
  }
  const id=object(body)&&['string','number'].includes(typeof body.id)?body.id:null;
  const version=request.headers.get('mcp-protocol-version');
@@ -111,7 +142,7 @@ export default {async fetch(request,env){
   if(body.method==='tools/list')return json(rpc(id,modernResult({tools:TOOLS})));
   if(body.method==='tools/call'){
    if(!Object.hasOwn(handlers,body.params?.name))return modernError(id,-32602,'Unknown tool.');
-   const result=await invoke(body.params.name,body.params.arguments??{},env,key);
+   const result=await invoke(body.params.name,body.params.arguments??{},env,key,trial);
    const data=result.data??{error:result.error,beta:result.quota};
    return json(rpc(id,modernResult({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data,isError:result.status!==200})));
   }
@@ -123,7 +154,7 @@ export default {async fetch(request,env){
  if(body.method==='ping')return json(rpc(id,{}));
  if(body.method==='tools/list')return json(rpc(id,{tools:TOOLS}));
  if(body.method==='tools/call'){
- const result=await invoke(body.params?.name,body.params?.arguments??{},env,key);
+ const result=await invoke(body.params?.name,body.params?.arguments??{},env,key,trial);
  const data=result.data??{error:result.error,beta:result.quota};
  return json(rpc(id,{content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data,...(result.status!==200?{isError:true}:{})}));
  }
