@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import worker,{hashKey} from '../src/worker.mjs';
+const key='test_only_012345678901234567890123456789';
+async function fixture(){const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));db.prepare('INSERT INTO beta_keys(key_hash) VALUES (?)').run(await hashKey(key));return {DB:{prepare(sql){return {bind(...args){return {async first(){return db.prepare(sql).get(...args)??null;}};}};}}};}
+const request=(path,body,auth=key,extra={})=>new Request('https://local.invalid'+path,{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${auth}`,...extra},body:JSON.stringify(body)});
+const call=(env,name,args)=>worker.fetch(request('/v1/tools/'+name,args),env);
+const args={targets:['youtube_shorts'],media:{width:1080,height:1920,duration_seconds:8}};
+test('health endpoint is public and billing disabled',async()=>{const r=await worker.fetch(new Request('https://local.invalid/health'),{});assert.equal((await r.json()).billing_enabled,false);});
+test('missing database fails closed',async()=>assert.equal((await call({},'validate_and_fix',args)).status,503));
+test('unknown beta key rejected',async()=>assert.equal((await worker.fetch(request('/v1/tools/validate_and_fix',args,'invalid'),await fixture())).status,401));
+test('daily quota enforces exactly 50 calls with real SQLite statements',async()=>{const env=await fixture();for(let i=0;i<50;i++){const r=await call(env,'validate_and_fix',args);assert.equal(r.status,200);const j=await r.json();assert.equal(j.beta.remaining_requests,49-i);}const r=await call(env,'validate_and_fix',args);assert.equal(r.status,429);assert.equal((await r.json()).beta.remaining_requests,0);});
+test('legacy MCP initialize and three tool discovery',async()=>{const env=await fixture();const run=async body=>(await worker.fetch(request('/mcp',body),env)).json();let r=await run({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25'}});assert.equal(r.result.protocolVersion,'2025-11-25');r=await run({jsonrpc:'2.0',id:2,method:'tools/list'});assert.deepEqual(r.result.tools.map(t=>t.name),['plan_production','validate_and_fix','explain_error']);});
+test('MCP call returns structured result and beta quota',async()=>{const r=await worker.fetch(request('/mcp',{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'validate_and_fix',arguments:args}}),await fixture());const j=await r.json();assert.equal(j.result.structuredContent.status,'PASS');assert.equal(j.result.structuredContent.beta.remaining_requests,49);});
+test('unsupported modern protocol rejected explicitly',async()=>assert.equal((await worker.fetch(request('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},key,{'mcp-protocol-version':'2026-07-28'}),await fixture())).status,400));
+test('extra fields rejected and raw media not accepted',async()=>{const r=await call(await fixture(),'validate_and_fix',{...args,video:'base64'});assert.equal(r.status,400);});
+test('oversized request rejected',async()=>{const r=await call(await fixture(),'explain_error',{platform:'tiktok',endpoint:'direct_post',payload:{message:'x'.repeat(40000)}});assert.equal(r.status,400);});
+test('browser origins rejected',async()=>assert.equal((await worker.fetch(request('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},key,{origin:'https://foreign.invalid'}),await fixture())).status,403));
