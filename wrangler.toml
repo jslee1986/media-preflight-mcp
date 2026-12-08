@@ -10,7 +10,7 @@ database_name = "media-preflight-beta"
 database_id = "b42e9f1b-c324-40c1-b4d0-5571a4cf0470"
 
 [vars]
-PUBLIC_TRIAL_ENABLED = "false"
+PUBLIC_TRIAL_ENABLED = "true"
 
 [[durable_objects.bindings]]
 name = "TRIAL_QUOTA"
