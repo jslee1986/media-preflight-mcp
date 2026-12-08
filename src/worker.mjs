@@ -1,0 +1,89 @@
+import { VERSION, TARGETS, planProduction, validateAndFix, explainError } from './engine.mjs';
+const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const platform={type:'string',enum:TARGETS};
+const platforms={type:'array',items:platform,minItems:1,maxItems:5,uniqueItems:true};
+const metadata={type:'object',properties:{width:{type:'integer',minimum:1},height:{type:'integer',minimum:1},duration_seconds:{type:'number',exclusiveMinimum:0},fps:{type:'number',exclusiveMinimum:0},size_bytes:{type:'integer',minimum:1},container:{type:'string'},video_codec:{type:'string'},audio_codec:{type:'string'},video_bitrate_bps:{type:'number',exclusiveMinimum:0},ai_generated:{type:'boolean'},ai_disclosed:{type:'boolean'},commercial_rights_confirmed:{type:'boolean'}},additionalProperties:false};
+const durationLimit={type:'number',exclusiveMinimum:0,maximum:600};
+const rectangle={type:'array',items:{type:'number',minimum:0,maximum:1},minItems:4,maxItems:4};
+export const TOOLS=[
+ {name:'plan_production',description:'Compare candidate media production profiles before spending rendering credits. Excludes known ineligible commercial destinations, identifies compatible delivery profiles, and estimates savings from caller-provided costs. Unknown requirements remain explicit.',inputSchema:{type:'object',properties:{targets:platforms,provenance:metadata,tiktok_max_duration_seconds:durationLimit,candidates:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{id:{type:'string'},media:metadata,cost_cents:{type:['integer','null'],minimum:0}},required:['id','media'],additionalProperties:false}},baseline_cost_cents:{type:'integer',minimum:0}},required:['targets'],additionalProperties:false}},
+ {name:'validate_and_fix',description:'Check submitted video metadata against documented platform constraints and caller-supplied overlay geometry. Returns scoped findings and safe, non-executed FFmpeg argument arrays when applicable. Does not inspect or upload media.',inputSchema:{type:'object',properties:{targets:platforms,media:metadata,tiktok_max_duration_seconds:durationLimit,overlay:{type:'object',properties:{boxes:{type:'array',items:rectangle,maxItems:100},zones:{type:'array',items:rectangle,maxItems:16}},required:['boxes','zones'],additionalProperties:false}},required:['targets','media'],additionalProperties:false}},
+ {name:'explain_error',description:'Classify documented upload API errors for supported endpoints. Returns the next recovery action without retrying, echoing credentials, or storing the payload. Remove credentials before submission.',inputSchema:{type:'object',properties:{platform,endpoint:{type:'string',enum:['videos.insert','direct_post','post_status']},payload:{type:'object',description:'Sanitized API error response. Do not include credentials or signed URLs.'}},required:['platform','endpoint','payload'],additionalProperties:false}}
+];
+const handlers={plan_production:planProduction,validate_and_fix:validateAndFix,explain_error:explainError};
+const LEGACY=['2025-11-25','2025-06-18','2025-03-26'];
+const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
+const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
+const err=(id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
+const MAX_BODY=32768;
+async function readBody(request){
+ if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw new Error('Expected application/json.');
+ if(Number(request.headers.get('content-length'))>MAX_BODY)throw new Error('Request body exceeds 32 KiB.');
+ const reader=request.body?.getReader();if(!reader)throw new Error('Request body is required.');
+ const parts=[];let length=0;try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>MAX_BODY){await reader.cancel();throw new Error('Request body exceeds 32 KiB.');}parts.push(value);}}finally{reader.releaseLock();}
+ const all=new Uint8Array(length);let pos=0;for(const p of parts){all.set(p,pos);pos+=p.byteLength;}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));
+}
+export async function hashKey(key){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),b=>b.toString(16).padStart(2,'0')).join('');}
+const quotaMeta=remaining=>({tier:'free_beta',daily_limit:50,remaining_requests:remaining,billing_enabled:false,reset_timezone:'UTC'});
+async function authorize(request,env){
+ const auth=request.headers.get('authorization')??'';
+ if(!/^Bearer [a-zA-Z0-9_-]{32,128}$/.test(auth))return null;
+ if(!env.DB)return null;
+ const hash=await hashKey(auth.slice(7));
+ const row=await env.DB.prepare('SELECT key_hash FROM beta_keys WHERE key_hash = ? AND enabled = 1').bind(hash).first();
+ return row?hash:null;
+}
+async function consume(env,hash){
+ const day=new Date().toISOString().slice(0,10);
+ const row=await env.DB.prepare('INSERT INTO daily_usage (key_hash, day, count) VALUES (?, ?, 1) ON CONFLICT(key_hash, day) DO UPDATE SET count = count + 1 WHERE count < 50 RETURNING count').bind(hash,day).first();
+ return row?50-row.count:null;
+}
+function validateSchema(value,schema){
+ const types=Array.isArray(schema.type)?schema.type:[schema.type];
+ const match=t=>t==='null'?value===null:t==='object'?object(value):t==='array'?Array.isArray(value):t==='integer'?Number.isSafeInteger(value):t==='number'?typeof value==='number'&&Number.isFinite(value):typeof value===t;
+ if(!types.some(match))return false;
+ if(schema.enum&&!schema.enum.includes(value))return false;
+ if(typeof value==='number'&&((schema.minimum!==undefined&&value<schema.minimum)||(schema.maximum!==undefined&&value>schema.maximum)||(schema.exclusiveMinimum!==undefined&&value<=schema.exclusiveMinimum)))return false;
+ if(Array.isArray(value)){if(value.length<(schema.minItems??0)||value.length>(schema.maxItems??Infinity))return false;if(schema.uniqueItems&&new Set(value.map(v=>JSON.stringify(v))).size!==value.length)return false;if(schema.items&&!value.every(v=>validateSchema(v,schema.items)))return false;}
+ if(object(value)){if((schema.required??[]).some(k=>!Object.hasOwn(value,k)))return false;for(const k of Object.keys(value)){const child=schema.properties&&Object.hasOwn(schema.properties,k)?schema.properties[k]:undefined;if(child&&!validateSchema(value[k],child))return false;if(!child&&schema.additionalProperties===false)return false;}}
+ return true;
+}
+async function invoke(name,args,env,key){
+ if(!Object.hasOwn(handlers,name))return {error:'Unknown tool.',status:404};
+ const tool=TOOLS.find(t=>t.name===name);if(!validateSchema(args,tool.inputSchema))return {error:'Invalid tool arguments. See the input schema.',status:400};
+ const remaining=await consume(env,key);if(remaining===null)return {error:'Daily beta quota exhausted. Retry after midnight UTC.',status:429,quota:quotaMeta(0)};
+ try{return {data:{...handlers[name](args),beta:quotaMeta(remaining)},status:200};}catch{return {error:'Invalid or unsupported input. See the tool schema and README.',status:400,quota:quotaMeta(remaining)};}
+}
+export default {async fetch(request,env){
+ const path=new URL(request.url).pathname;
+ if(request.method==='GET'&&path==='/health')return json({status:'ok',version:VERSION,billing_enabled:false,protocol_versions:LEGACY});
+ if(request.method==='GET'&&path==='/')return json({name:'Media Preflight Beta',version:VERSION,tools:TOOLS.map(t=>t.name),mcp:'/mcp',rest:'/v1/tools/{name}',access:'Invitation-only beta. Bearer key required.'});
+ if(path!=='/mcp'&&!path.startsWith('/v1/tools/'))return json({error:'Not found.'},404);
+ if(request.headers.has('origin'))return json({error:'Browser-origin requests are not enabled.'},403);
+ if(request.method!=='POST')return json({error:'Only POST is supported.'},405,{'allow':'POST'});
+ if(!env.DB)return json({error:'Beta access database is not configured.'},503);
+ try{
+ const key=await authorize(request,env);if(!key)return json({error:'A valid beta bearer key is required.'},401,{'www-authenticate':'Bearer'});
+ let body;try{body=await readBody(request);}catch{return json({error:'Invalid JSON or request exceeds 32 KiB.'},400);}
+ if(path!=='/mcp'){
+ const result=await invoke(path.slice('/v1/tools/'.length),body,env,key);return json(result.data??{error:result.error,beta:result.quota},result.status);
+ }
+ const id=object(body)&&['string','number'].includes(typeof body.id)?body.id:null;
+ const version=request.headers.get('mcp-protocol-version');
+ if(version&&!LEGACY.includes(version))return json(err(id,-32600,'Unsupported MCP protocol version.'),400);
+ if(!object(body)||body.jsonrpc!=='2.0'||typeof body.method!=='string')return json(err(id,-32600,'Invalid JSON-RPC request.'),400);
+ if(!Object.hasOwn(body,'id'))return new Response(null,{status:202});
+ if(id===null)return json(err(null,-32600,'Invalid request ID.'),400);
+ if(body.method==='initialize')return json(rpc(id,{protocolVersion:LEGACY.includes(body.params?.protocolVersion)?body.params.protocolVersion:LEGACY[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'media-preflight-beta',version:VERSION}}));
+ if(body.method==='ping')return json(rpc(id,{}));
+ if(body.method==='tools/list')return json(rpc(id,{tools:TOOLS}));
+ if(body.method==='tools/call'){
+ const result=await invoke(body.params?.name,body.params?.arguments??{},env,key);
+ const data=result.data??{error:result.error,beta:result.quota};
+ return json(rpc(id,{content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data,...(result.status!==200?{isError:true}:{})}));
+ }
+ return json(err(id,-32601,'Method not found.'));
+ }catch{return json({error:'Service temporarily unavailable.'},503);}
+}};
