@@ -138,8 +138,8 @@ export default {async fetch(request,env){
  const modern=version===MODERN||body.method==='server/discover'||body.params?._meta?.[META_PREFIX+'protocolVersion']!==undefined||Boolean(version&&!LEGACY.includes(version));
  if(modern){
   const failure=checkModern(request,body,id);if(failure)return failure;
-  if(body.method==='server/discover')return json(rpc(id,modernResult({supportedVersions:SUPPORTED,capabilities:{tools:{}},instructions:'Metadata-only production planning, validation and recovery. Review unknown checks before delivery.'})));
-  if(body.method==='tools/list')return json(rpc(id,modernResult({tools:TOOLS})));
+  if(body.method==='server/discover')return json(rpc(id,modernResult({ttlMs:0,cacheScope:'private',supportedVersions:SUPPORTED,capabilities:{tools:{}},instructions:'Metadata-only production planning, validation and recovery. Review unknown checks before delivery.'})));
+  if(body.method==='tools/list')return json(rpc(id,modernResult({tools:TOOLS,ttlMs:0,cacheScope:'private'})));
   if(body.method==='tools/call'){
    if(!Object.hasOwn(handlers,body.params?.name))return modernError(id,-32602,'Unknown tool.');
    const result=await invoke(body.params.name,body.params.arguments??{},env,key,trial);
