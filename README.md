@@ -50,7 +50,7 @@ Insert only the generated 64-character hexadecimal hash into D1:
 npx wrangler d1 execute media-preflight-beta --remote --command="INSERT INTO beta_keys(key_hash) VALUES ('REPLACE_WITH_HASH')"
 ```
 
-The daily quota is 50 tool invocations per key, resets at midnight UTC, and is enforced by a conditional atomic SQL update. Discovery and health checks are not counted as tool invocations. Requests are limited to 32 KiB. Only approved keys are admitted. Billing is disabled; no automatic paid conversion. Revoke keys by setting `enabled=0`. Periodically remove old daily usage rows according to your retention policy. Free infrastructure quotas and authentication traffic still apply; configure operational abuse controls before public access. D1 counters have not been tested against a live account.
+The daily quota is 50 tool invocations per key, resets at midnight UTC, and is enforced by a conditional atomic SQL update. Discovery and health checks are not counted as tool invocations. Requests are limited to 32 KiB. Only approved keys are admitted. Billing is disabled; no automatic paid conversion. Revoke keys by setting `enabled=0`. Periodically remove old daily usage rows according to your retention policy. Free infrastructure quotas and authentication traffic still apply; configure operational abuse controls before public access. The deployed beta passed a live test of 50 permitted calls and HTTP 429 on call 51 on December 8, 2026.
 
 ## REST example
 
@@ -63,18 +63,32 @@ curl -X POST "$BASE_URL/v1/tools/plan_production" \
 
 ## MCP endpoint
 
-POST `/mcp` with the beta bearer key and JSON-RPC. This prototype implements the legacy stateless HTTP subset for 2025-03-26, 2025-06-18 and 2025-11-25: initialize, ping, tools/list and tools/call. No SSE sessions, OAuth discovery or modern 2026-07-28 support are implemented. It has not been conformance-tested against an external MCP client. Install the official SDK and test modern and legacy clients before registry submission. Configure the client to provide its bearer key explicitly.
+POST `/mcp` with an invitation-only beta bearer key. The server implements a JSON-only, stateless HTTP tools subset for 2026-07-28 and retains the legacy initialize flow for 2025-03-26, 2025-06-18 and 2025-11-25. Modern requests do not require initialization. They require matching routing headers and per-request metadata. No OAuth discovery, server-initiated notifications or SSE streaming is provided.
+
+Modern discovery example:
 
 ```sh
 curl -X POST "$BASE_URL/mcp" \
   -H "Authorization: Bearer $BETA_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: server/discover' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
-## Release status
+Use the same metadata for `tools/list` and `tools/call`. For calls, also set `Mcp-Name` to the exact tool name in `params.name`. Legacy clients use the existing initialize flow. See the [official transport specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
 
-Local prototype only. No live endpoint, registry listing, public repository, payment integration, automated source refresh, or validated commercial demand yet. Before beta launch, review all rule sources, run a live D1 quota test and independent MCP client smoke test, and configure monitoring and retention. All public project materials are in English.
+## Release status and launch gates
+
+The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for all three tools, and the D1 daily quota were verified on December 8, 2026. Modern protocol support is a required launch gate; do not claim full protocol conformance until independent client interoperability tests pass. Public trial access, directory listing, payment integration, automated source refresh and validated commercial demand are not yet available.
+
+- [ ] Modern 2026-07-28 discovery and tool calls verified on the live endpoint.
+- [ ] Independent modern and legacy MCP client interoperability verified.
+- [ ] Public trial access with bounded per-client and aggregate quotas verified.
+- [ ] Registry submission and beta feedback collection.
+
+All public project materials are in English.
 
 ## Live quota smoke test
 
