@@ -8,3 +8,28 @@ enabled = false
 binding = "DB"
 database_name = "media-preflight-beta"
 database_id = "b42e9f1b-c324-40c1-b4d0-5571a4cf0470"
+
+[vars]
+PUBLIC_TRIAL_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "TRIAL_QUOTA"
+class_name = "TrialQuota"
+
+[[migrations]]
+tag = "trial-v1"
+new_sqlite_classes = ["TrialQuota"]
+
+[[ratelimits]]
+name = "TRIAL_EDGE"
+namespace_id = "62120831"
+[ratelimits.simple]
+limit = 3
+period = 60
+
+[[ratelimits]]
+name = "TRIAL_DISCOVERY_EDGE"
+namespace_id = "62120832"
+[ratelimits.simple]
+limit = 20
+period = 60
