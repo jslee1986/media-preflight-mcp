@@ -1,5 +1,5 @@
 {
-  "name": "Media Preflight - AI Video Planning (Free Trial)",
+  "name": "Media Preflight - AI Video Render Guardrail (Free Trial)",
   "nodes": [
     {
       "parameters": {},
@@ -15,7 +15,7 @@
     {
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"targets\": [\n    \"youtube_shorts\",\n    \"tiktok\",\n    \"shutterstock\"\n  ],\n  \"candidates\": [\n    {\n      \"id\": \"vertical_master\",\n      \"media\": {\n        \"width\": 1080,\n        \"height\": 1920,\n        \"duration_seconds\": 8,\n        \"fps\": 30,\n        \"container\": \"mp4\",\n        \"video_codec\": \"h264\",\n        \"audio_codec\": \"aac\",\n        \"size_bytes\": 10000000\n      },\n      \"cost_cents\": 320\n    }\n  ],\n  \"baseline_cost_cents\": 960,\n  \"provenance\": {\n    \"ai_generated\": true,\n    \"commercial_rights_confirmed\": true\n  }\n}",
+        "jsonOutput": "{\n  \"targets\": [\n    \"youtube_shorts\",\n    \"tiktok\"\n  ],\n  \"candidates\": [\n    {\n      \"id\": \"vertical_master\",\n      \"media\": {\n        \"width\": 1080,\n        \"height\": 1920,\n        \"duration_seconds\": 8,\n        \"fps\": 30,\n        \"container\": \"mp4\",\n        \"video_codec\": \"h264\",\n        \"audio_codec\": \"aac\",\n        \"size_bytes\": 10000000\n      },\n      \"cost_cents\": 320\n    }\n  ],\n  \"baseline_cost_cents\": 640,\n  \"provenance\": {\n    \"ai_generated\": true,\n    \"commercial_rights_confirmed\": true\n  }\n}",
         "options": {}
       },
       "id": "9e3d1190-0860-44ad-aa81-39a2550546fb",
@@ -26,7 +26,7 @@
         260,
         0
       ],
-      "notes": "Illustrative candidate metadata and hypothetical costs, not provider pricing. Replace with your own values. Shutterstock exclusion is an eligibility check; other destinations remain subject to platform review.",
+      "notes": "Example inputs and hypothetical same-scope costs, not provider pricing. Replace these with your actual candidate metadata and comparable costs. To test a blocked destination, add shutterstock to targets (AI-generated example).",
       "notesInFlow": true
     },
     {
@@ -48,7 +48,43 @@
         520,
         0
       ],
-      "notes": "No API key needed. Multi-target planning is available on the first two admitted public trial calls per IP per UTC day. Shared cloud egress IPs may share quotas. Review UNKNOWN checks before rendering; do not treat this workflow as upload approval.",
+      "notes": "No API key required. Advanced planning is available for the first two admitted public calls per IP per UTC day. Shared n8n Cloud egress may share quotas. HTTP errors stop execution; do not enable Continue On Fail.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9e3d1190-0860-44ad-aa81-39a2550546fe",
+              "leftValue": "={{ $json.status === 'PLAN_FOUND' && Array.isArray($json.excluded_targets) && $json.excluded_targets.length === 0 && Array.isArray($json.selected_candidate_ids) && $json.selected_candidate_ids.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9e3d1190-0860-44ad-aa81-39a2550546fd",
+      "name": "Allow Rendering?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        0
+      ],
+      "notes": "Connect your generator only to the TRUE output. FALSE is intentionally unconnected: no rendering occurs. PLAN_FOUND is a scoped metadata plan, not upload approval. Excluded targets, conditional plans and missing fields stop this example. Use selected_candidate_ids to select the proposed render profile. Revalidate actual output before publishing.",
       "notesInFlow": true
     }
   ],
@@ -73,6 +109,23 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Plan Before Rendering": {
+      "main": [
+        [
+          {
+            "node": "Allow Rendering?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allow Rendering?": {
+      "main": [
+        [],
+        []
       ]
     }
   },
