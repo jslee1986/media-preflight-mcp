@@ -85,10 +85,11 @@ The invitation-only V0.3 beta is deployed. Live REST calls, legacy MCP calls for
 
 - [x] Live `/health` advertises 2026-07-28 and all three legacy revisions (verified December 8, 2026).
 - [x] Modern 2026-07-28 discovery, tool listing and all three tool calls verified on the live endpoint (December 8, 2026).
-- [ ] Independent modern and legacy MCP client interoperability verified.
+- [x] Independent official MCP Inspector v2.17.0 tool discovery in modern and legacy modes and modern tool invocation verified (December 8, 2026; Actions run 48019411623).
 - [x] Public trial first two full-feature calls, basic-tier transition, edge throttle and 11th-call IP daily rejection verified on the live endpoint (December 8, 2026).
 - [x] Aggregate 1,000-call cap verified in isolated SQLite tests; no production quota exhaustion test.
 - [ ] Rotate shared-computer test credentials on a trusted device before directory launch.
+- [ ] Connect a real beta application form URL.
 - [ ] Registry submission and beta feedback collection.
 
 All public project materials are in English.
@@ -114,3 +115,7 @@ Cloudflare binding namespaces in Wrangler must be unique within the account; ver
 ## Live quota smoke test
 
 After deployment and D1 initialization, set `BASE_URL` and `BETA_KEY` in your local environment. Use a dedicated fresh test key, never a customer's key. Run `node scripts/smoke-live.mjs`. The test consumes 50 calls, verifies that REST returns HTTP 429 on the next request, and checks that MCP returns a structured tool error after quota exhaustion. No credentials are printed. A successful run verifies the deployed endpoint, not full MCP conformance. Revoke the test key afterward.
+
+## Registry release
+
+The core engine and transport are frozen after successful Inspector validation. The remote-only Registry manifest is in `server.json`. The manual `Publish official MCP Registry` workflow uses GitHub OIDC and a pinned, signature-verified publisher. Do not dispatch it until shared-computer secrets and the test key have been replaced on a trusted device and a verified beta application URL has been connected. The registry listing has not yet been published.
